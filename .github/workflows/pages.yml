@@ -1,0 +1,80 @@
+name: Pages
+
+# Writes the status page and publishes it on GitHub Pages: every half hour,
+# on a push to main, and by hand.  The page is written by this bundle, run on
+# the x-lang release bundle.xon declares, from what GitHub's API answers to
+# the workflow's own token.  Every repository it reads is public, so the token
+# needs no scope beyond the one each run is given.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# A run that starts while one is publishing waits for it; none is cancelled
+# part way through a deployment.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # The same reading of bundle.xon the platform's bundle.yml makes.
+      - id: release
+        name: Read (requires-release ...) from bundle.xon
+        run: |
+          version=$(sed -n 's/^(requires-release "\(.*\)")$/\1/p' bundle.xon)
+          if [ -z "$version" ]; then
+            echo "bundle.xon declares no (requires-release ...)" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check out x-lang
+        uses: actions/checkout@v7
+        with:
+          repository: jonruttan/x-lang
+          ref: ${{ steps.release.outputs.version }}
+          path: .x-lang
+
+      - name: Build and install the platform
+        working-directory: .x-lang
+        run: |
+          make engine
+          make
+          make boot
+          make install PREFIX="$RUNNER_TEMP/x"
+
+      # X_BUNDLE_DIR is where this bundle was checked out: the platform finds
+      # a bundle there by the name its bundle.xon declares.
+      - name: Write the page
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: X_BUNDLE_DIR="$PWD/.." "$RUNNER_TEMP/x/bin/x" -l status -- --out _site
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

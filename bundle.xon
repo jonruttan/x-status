@@ -1,0 +1,11 @@
+; bundle.xon -- what this bundle is.
+
+(name "status")
+
+; Radon: the page is written from GitHub's answer, asked over a socket
+; and TLS, which helium does not reach.
+(dialect rn)
+
+(requires-release "v0.65.0")
+
+(entry run)
