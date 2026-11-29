@@ -6,6 +6,6 @@
 ; and TLS, which helium does not reach.
 (dialect rn)
 
-(requires-release "v0.66.0")
+(requires-release "v0.67.0")
 
 (entry run)
