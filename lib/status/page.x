@@ -30,8 +30,15 @@
 
 (def %pill (fn (_ word) (Str8 append "<span class=\"pill " word "\">" word "</span>")))
 
-; A check word as a pill; none says nothing.
-(def %ci (fn (_ word) (if (eq? word (lit none)) "" (%pill (Str8 str word)))))
+; A check word as a pill; none says nothing, and not-run says what it
+; means where the pointer rests.
+(def %ci
+  (fn (_ word)
+    (match
+      ((eq? word (lit none)) "")
+      ((eq? word (lit not-run))
+        "<span class=\"pill not-run\" title=\"A job was cancelled before a runner took it; no check failed.\">not run</span>")
+      (#t (%pill (Str8 str word))))))
 
 ; A pull request: its number linked, its title as the link's tip, then its
 ; checks, and draft or conflict where it is one.
@@ -121,7 +128,7 @@
       ".prs{list-style:none;margin:0;padding:0}.prs li{margin:0 0 4px}"
       ".pill{display:inline-block;padding:0 7px;margin-left:4px;border-radius:999px;font-size:12px;background:var(--chip)}"
       ".pill.green{background:var(--green-bg);color:var(--green)}.pill.red{background:var(--red-bg);color:var(--red)}"
-      ".pill.running,.pill.draft{background:var(--amber-bg);color:var(--amber)}.pill.conflict{background:var(--red-bg);color:var(--red)}"
+      ".pill.running,.pill.draft,.pill.not-run{background:var(--amber-bg);color:var(--amber)}.pill.conflict{background:var(--red-bg);color:var(--red)}"
       "code{font-family:ui-monospace,Menlo,monospace;font-size:13px}")))
 
 ; The whole page for MODEL.
@@ -144,7 +151,8 @@
       "<dt>Libraries</dt><dd>" (Str8 str (List length libs)) ", " (Str8 str (List length latest))
       " on " (html-escape (row-get (lit release) plat)) "</dd>"
       "<dt>Open pull requests</dt><dd>" (Str8 str (%count-prs libs (fn (_ p) #t)))
-      " across the libraries, " (Str8 str (%count-prs libs (fn (_ p) (eq? (row-get (lit ci) p) (lit red))))) " red</dd>"
+      " across the libraries, " (Str8 str (%count-prs libs (fn (_ p) (eq? (row-get (lit ci) p) (lit red))))) " red, "
+      (Str8 str (%count-prs libs (fn (_ p) (eq? (row-get (lit ci) p) (lit not-run))))) " not run</dd>"
       "<dt>Platform pull requests</dt><dd>" (%prs (row-get (lit prs) plat)) "</dd>"
       "</dl></div>"
       (Str8 join "" (List map (fn (_ g) (%group (first g) (rest g))) (by-pin libs)))
