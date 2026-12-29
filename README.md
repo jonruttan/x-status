@@ -10,6 +10,10 @@ library or an application, the libraries it requires, its own latest
 release, the checks on its default branch, and each open pull request with
 its checks and whether it is a draft or conflicts with its base.
 
+Checks read as green, red or running.  Where the only checks that did not
+pass were cancelled before a runner took them, so that nothing was tested
+and nothing failed, they read as not run.
+
 A repository is listed when its default branch has a `bundle.xon` that
 reads.  Private and archived repositories are not.
 

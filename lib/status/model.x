@@ -4,7 +4,8 @@
 ;
 ; @description From the Dict github-fetch makes: the platform's row (its
 ;   latest release, the engine main pins, its checks and pull requests)
-;   and one row per repository whose bundle.xon reads.  Nothing here
+;   and one row per repository whose bundle.xon reads.  Checks that
+;   failed only because a job never started read as not-run.  Nothing here
 ;   touches the network, so the specs feed it what GitHub answers.
 ; @author Jon Ruttan
 ; @copyright 2026 Jon Ruttan
@@ -52,25 +53,60 @@
       ((str=? state "ERROR") (lit red))
       (#t (lit running)))))
 
-; An open pull request's row.
+; One check as a word.  A check run cancelled before its first step is a
+; job no runner took: not-run.  One with no conclusion yet is running.
+(def %check-word
+  (fn (_ check)
+    (def state (dig check (list "state")))
+    (def conclusion (dig check (list "conclusion")))
+    (match
+      ((str? state) (ci-word state))
+      ((null? conclusion) (lit running))
+      ((List any? (fn (_ c) (str=? c conclusion)) (list "SUCCESS" "SKIPPED" "NEUTRAL")) (lit green))
+      ((if (str=? conclusion "CANCELLED") (equal? (dig check (list "steps" "totalCount")) 0) #f) (lit not-run))
+      (#t (lit red)))))
+
+; A commit's word: its rollup's.  Where the rollup failed and CHECKS, a
+; Dict from a commit's id to its checks, holds this commit's, the word is
+; red when a check failed, running when none failed and one still runs,
+; and not-run when the only checks that did not pass never started.
+(def commit-word
+  (fn (_ commit checks)
+    (def word (ci-word (dig commit (list "statusCheckRollup" "state"))))
+    (def id (dig commit (list "id")))
+    (def words
+      (if (if (eq? word (lit red)) (if (str? id) (Dict dict? checks) #f) #f)
+        (List map %check-word (dig checks (list id)))
+        ()))
+    (def any? (fn (_ w) (List any? (fn (_ x) (eq? x w)) words)))
+    (match
+      ((any? (lit red)) (lit red))
+      ((any? (lit running)) (lit running))
+      ((any? (lit not-run)) (lit not-run))
+      (#t word))))
+
+; An open pull request's row; CHECKS as commit-word takes it, or absent.
 (def pr-row
-  (fn (_ pr)
+  (fn (_ pr . checks)
     (def commits (dig pr (list "commits" "nodes")))
     (list (pair (lit number) (dig pr (list "number")))
           (pair (lit title) (dig pr (list "title")))
           (pair (lit url) (dig pr (list "url")))
           (pair (lit draft) (eq? (dig pr (list "isDraft")) #t))
           (pair (lit conflict) ((fn (_ m) (if (str? m) (str=? m "CONFLICTING") #f)) (dig pr (list "mergeable"))))
-          (pair (lit ci) (ci-word (if (pair? commits) (dig (first commits) (list "commit" "statusCheckRollup" "state")) ()))))))
+          (pair (lit ci) (commit-word (if (pair? commits) (dig (first commits) (list "commit")) ())
+                                      (if (pair? checks) (first checks) ()))))))
 
 ; How many releases newer than TAG RELEASES holds, newest first: 0 for the
 ; newest, () for a tag that is not among them.
 (def releases-behind (fn (_ tag releases) (if (str? tag) (List index-of tag releases) ())))
 
 ; The row of repository REPO, RELEASES being the platform's tags newest
-; first; () where it has no bundle.xon that reads.
+; first; () where it has no bundle.xon that reads.  CHECKS as commit-word
+; takes it, or absent.
 (def repo-row
-  (fn (_ repo releases)
+  (fn (_ repo releases . more)
+    (def checks (if (pair? more) (first more) ()))
     (def forms (manifest-forms (dig repo (list "manifest" "text"))))
     (def pin (form-arg forms (lit requires-release)))
     (if (null? forms) ()
@@ -82,9 +118,9 @@
             (pair (lit behind) (releases-behind pin releases))
             (pair (lit requires) (form-bundles forms))
             (pair (lit release) (dig repo (list "latestRelease" "tagName")))
-            (pair (lit ci) (ci-word (dig repo (list "defaultBranchRef" "target" "statusCheckRollup" "state"))))
+            (pair (lit ci) (commit-word (dig repo (list "defaultBranchRef" "target")) checks))
             (pair (lit pushed) (dig repo (list "pushedAt")))
-            (pair (lit prs) (List map pr-row (dig repo (list "pullRequests" "nodes"))))))))
+            (pair (lit prs) (List map (fn (_ pr) (pr-row pr checks)) (dig repo (list "pullRequests" "nodes"))))))))
 
 ; The value at KEY in ROW.
 (def row-get (fn (_ key row) (rest (Assoc find key row))))
@@ -97,6 +133,7 @@
     (def plat (dig data (list "platform")))
     (def releases (List map (fn (_ r) (dig r (list "tagName"))) (dig plat (list "releases" "nodes"))))
     (def repos (dig data (list "repositories")))
+    (def checks (dig data (list "checks")))
     (def own (List find (fn (_ r) (equal? (dig r (list "name")) (dig plat (list "name")))) repos))
     (list (pair (lit date) (dig data (list "date")))
           (pair (lit platform)
@@ -105,10 +142,10 @@
                       (pair (lit release) (if (pair? releases) (first releases) ()))
                       (pair (lit releases) releases)
                       (pair (lit engine) (form-arg (manifest-forms (dig plat (list "enginePin" "text"))) (lit release)))
-                      (pair (lit ci) (ci-word (dig own (list "defaultBranchRef" "target" "statusCheckRollup" "state"))))
-                      (pair (lit prs) (List map pr-row (dig own (list "pullRequests" "nodes"))))))
+                      (pair (lit ci) (commit-word (dig own (list "defaultBranchRef" "target")) checks))
+                      (pair (lit prs) (List map (fn (_ pr) (pr-row pr checks)) (dig own (list "pullRequests" "nodes"))))))
           (pair (lit libraries)
-                (List filter pair? (List map (fn (_ r) (repo-row r releases)) repos))))))
+                (List filter pair? (List map (fn (_ r) (repo-row r releases checks)) repos))))))
 
-(provide status/model status-model repo-row pr-row ci-word releases-behind row-get dig
+(provide status/model status-model repo-row pr-row ci-word commit-word releases-behind row-get dig
   manifest-forms form-arg form-bundles)

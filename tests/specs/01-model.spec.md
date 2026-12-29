@@ -18,6 +18,69 @@ feed it what GitHub answers, as JSON text; nothing asks the network.
     ('green 'red 'red 'running 'running 'none)
 
 
+### a failed rollup whose only unsuccessful jobs never started is not-run
+
+```status
+(write (commit-word (spec-commit "c1" "FAILURE")
+         (spec-checks "c1" (list (pair "SUCCESS" 15) (pair "CANCELLED" 0) (pair "SKIPPED" 0)))))
+```
+---
+    'not-run
+
+### a job that failed makes it red, whatever else never started
+
+```status
+(write (commit-word (spec-commit "c1" "FAILURE")
+         (spec-checks "c1" (list (pair "FAILURE" 14) (pair "CANCELLED" 0)))))
+```
+---
+    'red
+
+### a job cancelled after it started is red
+
+```status
+(write (commit-word (spec-commit "c1" "FAILURE") (spec-checks "c1" (list (pair "CANCELLED" 12)))))
+```
+---
+    'red
+
+### with a job still running and none failed, it is running
+
+```status
+(write (commit-word (spec-commit "c1" "FAILURE") (spec-checks "c1" (list (pair "CANCELLED" 0) (pair () 3)))))
+```
+---
+    'running
+
+### a failed rollup whose checks are not known stays red
+
+```status
+(write (list (commit-word (spec-commit "c1" "FAILURE") ())
+             (commit-word (spec-commit "c1" "FAILURE") (spec-checks "c2" (list (pair "CANCELLED" 0))))))
+```
+---
+    ('red 'red)
+
+### a rollup that did not fail keeps its word
+
+```status
+(write (commit-word (spec-commit "c1" "SUCCESS") (spec-checks "c1" (list (pair "CANCELLED" 0)))))
+```
+---
+    'green
+
+### the commits whose checks are asked for: failed rollups, a default branch's and a pull request's
+
+```status
+(def with-id (fn (_ repo id) (do ((dig repo (list "defaultBranchRef" "target")) set! "id" id) repo)))
+(write (failed-commits
+  (list (with-id (spec-repo "a" () "FAILURE" (list (spec-pr 3 "t" #f "MERGEABLE" "SUCCESS") (spec-pr 4 "t" #f "MERGEABLE" "ERROR"))) "m1")
+        (with-id (spec-repo "b" () "SUCCESS" (list (spec-pr 5 "t" #f "MERGEABLE" "PENDING"))) "m2")
+        (spec-repo "c" () () ()))))
+```
+---
+    ("m1" "c4")
+
 ## the manifest
 
 ### the pin, the name and the entry are read from bundle.xon
