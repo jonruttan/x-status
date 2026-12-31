@@ -70,7 +70,7 @@ Everything taken from GitHub is escaped before it is written.
 ---
     (#t #t #t #t #t #f)
 
-### a pull request whose jobs never started says not run, and is not counted red
+### a pull request whose jobs never started says cancelled, and is not counted red
 
 ```status
 (def data (spec-data (list (spec-repo "x-top" (spec-manifest "top" "v0.63.0" #t) "SUCCESS"
@@ -78,7 +78,7 @@ Everything taken from GitHub is escaped before it is written.
 (data set! "checks" (spec-checks "c7" (list (pair "SUCCESS" 15) (pair "CANCELLED" 0))))
 (def page (status-page (status-model data)))
 (write (List map (fn (_ s) (spec-has? s page))
-  (list "pill not-run" ">not run</span>" "0 red, 1 not run" "pill red")))
+  (list "pill cancelled" ">cancelled</span>" "0 red, 1 cancelled" "pill red")))
 ```
 ---
     (#t #t #t #f)
