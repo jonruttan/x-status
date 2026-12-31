@@ -5,7 +5,7 @@
 ; @description From the Dict github-fetch makes: the platform's row (its
 ;   latest release, the engine main pins, its checks and pull requests)
 ;   and one row per repository whose bundle.xon reads.  Checks that
-;   failed only because a job never started read as not-run.  Nothing here
+;   failed only because a job never started read as cancelled.  Nothing here
 ;   touches the network, so the specs feed it what GitHub answers.
 ; @author Jon Ruttan
 ; @copyright 2026 Jon Ruttan
@@ -54,7 +54,7 @@
       (#t (lit running)))))
 
 ; One check as a word.  A check run cancelled before its first step is a
-; job no runner took: not-run.  One with no conclusion yet is running.
+; job no runner took: cancelled.  One with no conclusion yet is running.
 (def %check-word
   (fn (_ check)
     (def state (dig check (list "state")))
@@ -63,13 +63,13 @@
       ((str? state) (ci-word state))
       ((null? conclusion) (lit running))
       ((List any? (fn (_ c) (str=? c conclusion)) (list "SUCCESS" "SKIPPED" "NEUTRAL")) (lit green))
-      ((if (str=? conclusion "CANCELLED") (equal? (dig check (list "steps" "totalCount")) 0) #f) (lit not-run))
+      ((if (str=? conclusion "CANCELLED") (equal? (dig check (list "steps" "totalCount")) 0) #f) (lit cancelled))
       (#t (lit red)))))
 
 ; A commit's word: its rollup's.  Where the rollup failed and CHECKS, a
 ; Dict from a commit's id to its checks, holds this commit's, the word is
 ; red when a check failed, running when none failed and one still runs,
-; and not-run when the only checks that did not pass never started.
+; and cancelled when the only checks that did not pass never started.
 (def commit-word
   (fn (_ commit checks)
     (def word (ci-word (dig commit (list "statusCheckRollup" "state"))))
@@ -82,7 +82,7 @@
     (match
       ((any? (lit red)) (lit red))
       ((any? (lit running)) (lit running))
-      ((any? (lit not-run)) (lit not-run))
+      ((any? (lit cancelled)) (lit cancelled))
       (#t word))))
 
 ; An open pull request's row; CHECKS as commit-word takes it, or absent.

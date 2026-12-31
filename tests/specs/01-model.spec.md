@@ -18,14 +18,14 @@ feed it what GitHub answers, as JSON text; nothing asks the network.
     ('green 'red 'red 'running 'running 'none)
 
 
-### a failed rollup whose only unsuccessful jobs never started is not-run
+### a failed rollup whose only unsuccessful jobs never started is cancelled
 
 ```status
 (write (commit-word (spec-commit "c1" "FAILURE")
          (spec-checks "c1" (list (pair "SUCCESS" 15) (pair "CANCELLED" 0) (pair "SKIPPED" 0)))))
 ```
 ---
-    'not-run
+    'cancelled
 
 ### a job that failed makes it red, whatever else never started
 
